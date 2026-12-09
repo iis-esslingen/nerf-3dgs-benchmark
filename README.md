@@ -11,7 +11,7 @@
 
 - [x] Release docker containers. 
 - [x] Upload data.
-- [ ] Release evaluation pipeline.
+- [x] Release evaluation pipeline.
 
 ## Getting Started
 The only required software is [Docker](https://www.docker.com/). Each SLAM method comes with its own Docker container, making setup straightforward. We recommend using VSCode with the Docker extension for an enhanced development experience. Additionally, we provide a Docker container with tools for evaluation.
@@ -310,7 +310,63 @@ Additionally you can have a look at the script `run_rover_all.sh` that runs all 
 </details> 
 
 ## Evaluation
-Coming soon.
+
+`nerf_3dgs_eval` (located in [`evaluation/`](evaluation/)) is a lightweight Python utility library and CLI built on the [`evo`](https://github.com/michaelgrupp/evo) Python API for evaluating trajectories produced by all 11 benchmarked SLAM methods (`orb_slam3`, `droid_slam`, `dpv_slam`, `orbeez_slam`, `go_slam`, `glorie_slam`, `co_slam`, `monogs`, `photo_slam`, `splat_slam`, and `gs_icp_slam`).
+
+Because the ROVER total-station ground truth provides 3D positions without orientation (measured at the tracking prism aligned with the UGV's rotation axis), `nerf_3dgs_eval`:
+- Transforms estimated 6-DoF camera-frame trajectories to the UGV's rotation axis using the ROVER extrinsic calibrations (`d435i` by default), compensating for the lever-arm offset of the front-mounted cameras (e.g., during in-place rotations).
+- Uses `PoseRelation.point_distance` for both APE and RPE.
+- Automatically selects **Sim(3)** alignment for monocular runs (`mono`) and **SE(3)** alignment for metric modalities (`rgbd`, `stereo`).
+- Natively reads each method's trajectory format without manual preprocessing: standard TUM `.txt`/`.csv`, frame-indexed TUM outputs with `rgb.txt` (`GO-SLAM`, `GlORIE-SLAM`, `Splat-SLAM`), MonoGS `trj_final.json`, and GS-ICP-SLAM `trajectory_estimated.npy`.
+
+### Installation
+
+```bash
+pip install ./evaluation
+# With plotting support:
+pip install "./evaluation[plot]"
+```
+
+### CLI Usage
+
+```bash
+# Standard TUM trajectory (e.g., Photo-SLAM, DROID-SLAM, ORB-SLAM3)
+nerf-3dgs-eval \
+    --gt /path/to/groundtruth.txt \
+    --est /path/to/slam_trajectory.txt \
+    --algorithm photo_slam \
+    --modality rgbd \
+    --rpe
+
+# MonoGS JSON, GS-ICP-SLAM .npy, or frame-indexed outputs (GO-SLAM, GlORIE-SLAM, Splat-SLAM)
+nerf-3dgs-eval \
+    --gt /path/to/groundtruth.txt \
+    --est /path/to/plot/trj_final.json \
+    --rgb-timestamps /path/to/d435i/rgb.txt \
+    --algorithm monogs \
+    --modality rgbd \
+    --rpe
+```
+
+Passing multiple files to `--est` automatically aggregates mean/std APE & RPE RMSE and tracking success across trials.
+
+### Python API Example
+
+```python
+from nerf_3dgs_eval import evaluate_trajectory, evaluate_trials
+
+res = evaluate_trajectory(
+    gt="/path/to/groundtruth.txt",
+    est="/path/to/plot/trj_final.json",
+    rgb_timestamps_path="/path/to/d435i/rgb.txt",
+    algorithm="monogs",
+    modality="rgbd",
+    compute_rpe=True,
+)
+print(f"APE RMSE: {res.ape_rmse:.4f} m | RPE RMSE: {res.rpe_rmse:.4f} m")
+```
+
+For full documentation and multi-trial examples, see [`evaluation/README.md`](evaluation/README.md).
 
 ## Citing
 If you find our work useful, please consider citing:
